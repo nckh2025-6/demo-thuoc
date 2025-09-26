@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="vi">
+<head>
+  <meta charset="utf-8">
+  <title>Hệ thống kiểm tra tương tác thuốc</title>
+  <style>
+  body { font-family: "Times New Roman", serif; margin: 20px; text-align: center; }
+  h1 { font-size: 50px; font-weight: bold; color: blue; }
+  h2 { font-size: 30px; font-weight: normal; color: black; }
+  #form { margin-top: 30px; text-align: left; display: inline-block; }
+  label { font-size: 18px; } 
+  textarea { width: 500px; height: 150px; margin-top: 5px; font-size: 16px; padding: 10px; }
+  button { margin-top: 10px; padding: 8px 16px; font-size: 16px; border: none; background-color: blue; color: white; cursor: pointer; }
+  button:hover { background-color: darkblue; }
+  #result { margin-top: 30px; text-align: left; display:inline-block; max-width: 600px; white-space: pre-wrap; }
+</style>
+</head>
+<body>
+  <h1>Đại học Y Dược Thái Bình</h1>
+  <h2>Hệ thống kiểm tra tương tác thuốc trong đơn</h2>
+
+  <div id="form">
+    <label for="prescription">Nhập đơn thuốc:</label><br>
+    <textarea id="prescription" placeholder="Ví dụ: Paracetamol 500mg, Ibuprofen 400mg"></textarea><br>
+    <button id="checkBtn">Kiểm tra tương tác</button>
+  </div>
+
+  <div id="result"></div>
+
+  <script>
+  // Chuẩn hóa tên thuốc: chữ thường, loại bỏ khoảng trắng và ký tự lạ
+  function normalize(str) {
+    return str.toLowerCase().replace(/\s+/g, '').replace(/[^a-z0-9]/g, '');
+  }
+
+  async function checkInteractions() {
+    const input = document.getElementById('prescription').value;
+    if (!input.trim()) {
+      alert('Vui lòng nhập đơn thuốc!');
+      return;
+    }
+
+    // Tách thuốc theo dấu phẩy hoặc xuống dòng
+    const drugs = input.split(/[\n,]+/).map(d => d.trim()).filter(d => d);
+    if (drugs.length < 2) {
+      alert('Vui lòng nhập ít nhất 2 thuốc để kiểm tra tương tác.');
+      return;
+    }
+
+    let data;
+    try {
+      const res = await fetch('http://localhost:5000/interactions');
+      if (!res.ok) throw new Error('Không lấy được dữ liệu từ server.');
+      data = await res.json();
+    } catch (err) {
+      alert('❌ Không thể kết nối tới server backend!');
+      console.error(err);
+      return;
+    }
+
+    let results = [];
+
+    // Duyệt qua từng cặp thuốc
+    for (let i = 0; i < drugs.length; i++) {
+      for (let j = i + 1; j < drugs.length; j++) {
+        const d1n = normalize(drugs[i]);
+        const d2n = normalize(drugs[j]);
+
+        const match = data.find(row => {
+          const a = normalize(row["Hoạt chất 1"] || "");
+          const b = normalize(row["Hoạt chất 2"] || "");
+          return (d1n === a && d2n === b) || (d1n === b && d2n === a);
+        });
+
+        if (match) {
+          results.push(
+            `⚠️ Tương tác giữa ${drugs[i]} và ${drugs[j]}:\n` +
+            `- Cơ chế: ${match["Cơ chế"]}\n` +
+            `- Hậu quả: ${match["Hậu quả"]}\n` +
+            `- Xử trí: ${match["Xử trí"]}\n`
+          );
+        }
+      }
+    }
+
+    const resultDiv = document.getElementById('result');
+    if (results.length === 0) {
+      resultDiv.textContent = "✅ Đơn thuốc của bạn không có tương tác nào cả.";
+    } else {
+      resultDiv.textContent = results.join("\n-------------------------\n");
+    }
+  }
+
+  document.getElementById('checkBtn').addEventListener('click', checkInteractions);
+  </script>
+</body>
+</html>
